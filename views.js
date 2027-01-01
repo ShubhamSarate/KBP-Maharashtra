@@ -1,5 +1,6 @@
 // HTML templates (server-rendered). Every user- or admin-supplied value goes through h().
 const { fmtIST, toISTInput } = require('./db');
+const passwords = require('./public/password');
 
 function h(v) {
   return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -134,7 +135,7 @@ function layout({ title, user, body, flash, settings = {}, bare = false, active 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=6">
+<link rel="stylesheet" href="/static/style.css?v=7">
 </head>
 <body class="${bare ? 'bare' : ''} ${user && !bare ? 'has-tabbar' : ''}">
 ${header}
@@ -302,6 +303,24 @@ ${(s.instagram_url || s.whatsapp_number || s.contact_email) ? `
 ${!user ? `<div class="sticky-cta"><div><b class="free">खाते मोफत</b><span>फी फक्त बॅच प्रवेशासाठी</span></div><a class="btn btn-gold" href="/register">नोंदणी करा</a></div>` : ''}`;
 }
 
+const pwToggle = `<button type="button" class="pw-toggle" aria-label="पासवर्ड दाखवा">${icon('eye')}</button>`;
+// "New password" + "type it again" with the live checklist (public/password.js has the rules).
+function newPassword({ label = 'पासवर्ड', user }) {
+  const min = user?.role === 'admin' ? 10 : 8;
+  return `<label>${label}
+        <span class="pw"><input name="password" type="password" required minlength="${min}" maxlength="100" autocomplete="new-password" aria-describedby="pw-rules">${pwToggle}</span>
+      </label>
+      <div class="pw-rules" id="pw-rules" data-password-rules data-min="${min}"${user ? ` data-name="${h(user.name)}" data-email="${h(user.email)}" data-mobile="${h(user.mobile || '')}"` : ''}>
+        <div class="pw-line"><span class="pw-bar"><i></i><i></i><i></i></span><b class="pw-word" aria-live="polite"></b></div>
+        <ul>${passwords.check('', {}, min).map(x => `<li data-rule="${x.id}">${x.mr}</li>`).join('')}</ul>
+      </div>
+      <label>पासवर्ड पुन्हा लिहा
+        <span class="pw"><input name="password2" type="password" required maxlength="100" autocomplete="new-password">${pwToggle}</span>
+        <small class="pw-match" aria-live="polite"></small>
+      </label>
+      <script src="/static/password.js" defer></script><script src="/static/password-form.js" defer></script>`;
+}
+
 function authForm({ mode, values = {}, error, next = '' }) {
   const reg = mode === 'register';
   const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '';
@@ -318,9 +337,9 @@ function authForm({ mode, values = {}, error, next = '' }) {
       ${reg ? `<label>पूर्ण नाव<input name="name" required maxlength="80" autocomplete="name" value="${h(values.name)}" placeholder="उदा. राहुल पाटील"></label>` : ''}
       <label>ईमेल आयडी<input name="email" type="email" required maxlength="120" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" value="${h(values.email)}" placeholder="name@example.com"></label>
       ${reg ? `<label>मोबाईल नंबर (WhatsApp)<input name="mobile" type="tel" required inputmode="numeric" autocomplete="tel-national" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="10 अंकी मोबाईल नंबर" value="${h(values.mobile)}"></label>` : ''}
-      <label>पासवर्ड
-        <span class="pw"><input name="password" type="password" required minlength="${reg ? 6 : 1}" maxlength="100" autocomplete="${reg ? 'new-password' : 'current-password'}" placeholder="${reg ? 'किमान 6 अक्षरे' : ''}"><button type="button" class="pw-toggle" aria-label="पासवर्ड दाखवा">${icon('eye')}</button></span>
-      </label>
+      ${reg ? newPassword({}) : `<label>पासवर्ड
+        <span class="pw"><input name="password" type="password" required maxlength="100" autocomplete="current-password">${pwToggle}</span>
+      </label>`}
       <button class="btn btn-gold btn-block btn-lg">${reg ? 'मोफत खाते तयार करा' : 'लॉगिन'}</button>
     </form>
     <p class="muted center small">${reg
@@ -944,10 +963,11 @@ function adminUsers({ users, search }) {
   return `${adminNav('/admin/users')}
 <h1 class="page-title">Students</h1>
 <div class="card">
+  <p class="small muted">A new password needs 8 or more characters (10 for admins) with a letter and a number. It cannot be an easy one such as police123, or contain the person's name, email or mobile number.</p>
   <form method="get" class="form inline-form"><input name="q" value="${h(search)}" placeholder="Search name, email or mobile"><button class="btn btn-outline">Search</button></form>
   <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Student</th><th>Role</th><th>Joined</th><th>Reset password</th></tr></thead><tbody>
   ${users.map(u => `<tr><td><b>${h(u.name)}</b><br><span class="small muted">${h(u.email)}</span><br><span class="small mono">${h(u.mobile || '')}</span></td><td>${u.role}</td><td class="small">${h(fmtIST(u.created_at))}</td>
-  <td><form method="post" action="/admin/user/${u.id}/password" class="inline"><input name="password" minlength="6" maxlength="100" required placeholder="new password" class="tiny"><button class="btn btn-sm btn-outline">Set</button></form></td></tr>`).join('')}
+  <td><form method="post" action="/admin/user/${u.id}/password" class="inline"><input name="password" minlength="${u.role === 'admin' ? 10 : 8}" maxlength="100" required autocomplete="off" placeholder="new password" class="tiny"><button class="btn btn-sm btn-outline">Set</button></form></td></tr>`).join('')}
   </tbody></table></div>
   ${users.length === 200 ? '<p class="small muted">Showing first 200. Use search.</p>' : ''}
 </div>`;
@@ -1065,7 +1085,7 @@ function forgotForm({ email = '', error, sent }) {
 </div></section>`;
 }
 
-function resetForm({ token, invalid, error }) {
+function resetForm({ token, invalid, error, user }) {
   return `
 <section class="auth"><div class="auth-card card">
   <img src="/static/logo-192.png" alt="" class="auth-logo" width="88" height="88">
@@ -1076,9 +1096,7 @@ function resetForm({ token, invalid, error }) {
     ${error ? `<div class="flash err"><span>${h(error)}</span></div>` : ''}
     <form method="post" action="/reset" class="form">
       <input type="hidden" name="token" value="${h(token)}">
-      <label>नवीन पासवर्ड
-        <span class="pw"><input name="password" type="password" required minlength="6" maxlength="100" autocomplete="new-password" placeholder="किमान 6 अक्षरे"><button type="button" class="pw-toggle" aria-label="पासवर्ड दाखवा">${icon('eye')}</button></span>
-      </label>
+      ${newPassword({ label: 'नवीन पासवर्ड', user })}
       <button class="btn btn-gold btn-block btn-lg">पासवर्ड बदला</button>
     </form>`}
 </div></section>`;

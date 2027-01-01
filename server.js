@@ -5,7 +5,7 @@ const fs = require('fs');
 const multer = require('multer');
 const QRCode = require('qrcode');
 const {
-  q, tx, UPLOAD_DIR, PRIVATE_DIR, hashPassword, hashPasswordAsync, verifyPasswordAsync, getSettings, setSetting, parseIST, parseAnswers,
+  q, tx, UPLOAD_DIR, PRIVATE_DIR, hashPassword, verifyPassword, hashPasswordAsync, verifyPasswordAsync, getSettings, setSetting, parseIST, parseAnswers,
   finalizeAttempt, finalizeExpired, rescorePaper, batchLeaderboard, paperLeaderboard,
 } = require('./db');
 const V = require('./views');
@@ -13,6 +13,8 @@ const { parseQuestions } = require('./parser');
 const { importDocx, WordError } = require('./wordimport');
 const mail = require('./mailer');
 const inbox = require('./inbox');
+const passwords = require('./public/password');
+const minLength = role => (role === 'admin' ? 10 : 8);
 const { findDemo, removeDemo, deleteBatch, isDemoUser } = require('./demo');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -176,7 +178,8 @@ app.post('/register', wrap(async (req, res) => {
   const err = !name ? 'कृपया तुमचे नाव लिहा'
     : !EMAIL_RE.test(email) ? 'कृपया योग्य ईमेल आयडी लिहा'
     : !/^[6-9]\d{9}$/.test(mobile) ? 'कृपया 10 अंकी मोबाईल नंबर लिहा'
-    : password.length < 6 ? 'पासवर्ड किमान 6 अक्षरांचा असावा'
+    : passwords.problem(password, { name, email, mobile }) ? passwords.problem(password, { name, email, mobile })
+    : password !== String(req.body.password2 || '') ? 'दोन्ही पासवर्ड सारखे नाहीत'
     : q.get('SELECT 1 FROM users WHERE email = ?', email) ? 'हा ईमेल आधीच नोंदणीकृत आहे. कृपया लॉगिन करा.'
     : null;
   if (err) return res.status(400).page('नोंदणी', V.authForm({ mode: 'register', values, error: err, next }));
@@ -229,14 +232,19 @@ function loadReset(token) {
 }
 app.get('/reset', (req, res) => {
   const token = String(req.query.token || '');
-  res.page('नवीन पासवर्ड', V.resetForm({ token, invalid: !loadReset(token) }));
+  const r = loadReset(token);
+  res.page('नवीन पासवर्ड', V.resetForm({ token, invalid: !r, user: r && q.get('SELECT name, email, mobile, role FROM users WHERE id = ?', r.user_id) }));
 });
 app.post('/reset', (req, res) => {
   const token = String(req.body.token || '');
   const r = loadReset(token);
   if (!r) return res.status(400).page('नवीन पासवर्ड', V.resetForm({ token, invalid: true }));
   const pw = String(req.body.password || '');
-  if (pw.length < 6) return res.status(400).page('नवीन पासवर्ड', V.resetForm({ token, error: 'पासवर्ड किमान 6 अक्षरांचा असावा' }));
+  const user = q.get('SELECT * FROM users WHERE id = ?', r.user_id);
+  const error = passwords.problem(pw, user, minLength(user.role))
+    || (pw !== String(req.body.password2 || '') ? 'दोन्ही पासवर्ड सारखे नाहीत' : '')
+    || (verifyPassword(pw, user.pass_hash) ? 'हा तुमचा जुना पासवर्ड आहे. कृपया नवीन पासवर्ड निवडा.' : '');
+  if (error) return res.status(400).page('नवीन पासवर्ड', V.resetForm({ token, error, user }));
   tx(() => {
     q.run('UPDATE users SET pass_hash = ? WHERE id = ?', hashPassword(pw), r.user_id);
     q.run('UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL', Date.now(), r.user_id);
@@ -739,8 +747,11 @@ admin.get('/users', (req, res) => {
 
 admin.post('/user/:id/password', (req, res) => {
   const pw = String(req.body.password || '');
-  if (pw.length < 6) return go(res, '/admin/users', 'Password must be at least 6 characters', 'err');
   const id = int(req.params.id);
+  const target = q.get('SELECT * FROM users WHERE id = ?', id);
+  if (!target) return res.fail(404, 'Not found');
+  const error = passwords.problem(pw, target, minLength(target.role), 'en');
+  if (error) return go(res, '/admin/users', `${target.name}: ${error}`, 'err');
   tx(() => {
     q.run('UPDATE users SET pass_hash = ? WHERE id = ?', hashPassword(pw), id);
     q.run('DELETE FROM sessions WHERE user_id = ?', id);
