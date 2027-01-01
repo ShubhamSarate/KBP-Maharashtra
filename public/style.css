@@ -515,6 +515,16 @@ pre.sample { background: #f5f6fb; border: 1px dashed #cdd0e3; padding: 10px 12px
 .free-box { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 18px; padding: 12px 14px; border: 1px solid #bfe6d0; border-radius: var(--radius-sm); background: var(--ok-soft); color: #0b6b3d; font-size: .95rem; }
 .free-box .ic { flex: none; margin-top: 3px; }
 .sticky-cta b.free { color: var(--ok); font-size: 1.1rem; }
+.install-card { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.install-card[hidden] { display: none; }
+.install-card img { border-radius: 50%; }
+.install-card div { flex: 1; }
+.install-card small { display: block; color: var(--muted); }
+.install-done { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(10,9,54,.6); }
+.install-done > div { max-width: 360px; padding: 26px 22px; text-align: center; background: #fff; border-radius: 20px; box-shadow: var(--shadow-lg); }
+.install-done img { border-radius: 50%; }
+.install-done h3 { margin: 12px 0 8px; font-size: 1.25rem; }
+.install-done p { white-space: pre-line; }
 .paper-row { padding: 14px 0; border-top: 1px solid var(--line); }
 .paper-acts { margin-top: 10px; }
 .paper-up { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

@@ -97,6 +97,7 @@ function layout({ title, user, body, flash, settings = {}, bare = false, active 
     <div>
       <div class="brand foot-brand"><img src="/static/logo-96.png" alt="" width="40" height="40"><span class="brand-txt"><b>KBP Maharashtra</b><small>कोण बनणार पोलीस</small></span></div>
       <p>महाराष्ट्र पोलीस भरतीची तयारी करणाऱ्या विद्यार्थ्यांसाठी रविवारची सराव परीक्षा — ऑफलाइन आणि ऑनलाइन.</p>
+      <div data-install hidden><button type="button" class="btn btn-glass btn-sm" data-install-btn>${icon('phone')} ॲप इन्स्टॉल करा</button></div>
     </div>
     <div>
       <h4>लिंक्स</h4>
@@ -135,7 +136,7 @@ function layout({ title, user, body, flash, settings = {}, bare = false, active 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=7">
+<link rel="stylesheet" href="/static/style.css?v=8">
 </head>
 <body class="${bare ? 'bare' : ''} ${user && !bare ? 'has-tabbar' : ''}">
 ${header}
@@ -146,7 +147,7 @@ ${body}
 </main>
 ${footer}
 ${tabbar}
-<script src="/static/app.js?v=3" defer></script>
+<script src="/static/app.js?v=4" defer></script>
 </body>
 </html>`;
 }
@@ -424,7 +425,8 @@ function dashboard({ user, batch, enrollment, papers, attempts, history, now }) 
   <div class="avatar">${h((user.name || '?').trim().charAt(0).toUpperCase())}</div>
   <div><span class="muted small">नमस्कार,</span><h1>${h(user.name)}</h1></div>
 </div>
-${batchHtml}${hist}`;
+${batchHtml}${hist}
+<div class="card install-card" data-install hidden><img src="/static/logo-96.png" alt="" width="44" height="44"><div><b>KBP ॲप इन्स्टॉल करा</b><small>होम स्क्रीनवरील आयकॉनवरून थेट उघडा</small></div><button type="button" class="btn btn-gold btn-sm" data-install-btn>इन्स्टॉल</button></div>`;
 }
 
 function payPage({ batch, settings: s, upiLink, enrollment }) {

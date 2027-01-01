@@ -80,3 +80,33 @@ document.addEventListener('submit', function (e) {
   tick();
   setInterval(tick, 1000);
 })();
+
+// Install as an app. A website cannot open the installed app by itself, so after installing we say where it is.
+(function () {
+  var ask = null, boxes = document.querySelectorAll('[data-install]');
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  function show(on) { boxes.forEach(function (b) { b.hidden = !on; }); }
+  function message(title, text) {
+    var d = document.createElement('div');
+    d.className = 'install-done'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div><img src="/static/logo-96.png" alt="" width="72" height="72"><h3></h3><p></p><button type="button" class="btn btn-gold btn-block">ठीक आहे</button></div>';
+    d.querySelector('h3').textContent = title; d.querySelector('p').textContent = text;
+    d.querySelector('button').onclick = function () { d.remove(); };
+    document.body.appendChild(d); d.querySelector('button').focus();
+  }
+  if (standalone) return;
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); ask = e; show(true); });
+  window.addEventListener('appinstalled', function () {
+    ask = null; show(false);
+    message('ॲप इन्स्टॉल झाले ✓', /android/i.test(navigator.userAgent)
+      ? 'आता ब्राउझर बंद करा आणि होम स्क्रीनवरील "KBP Exam" आयकॉनवर टॅप करा.\nआयकॉन दिसण्यासाठी काही सेकंद लागू शकतात.'
+      : 'आता "KBP Exam" आयकॉनवरून ॲप उघडा.');
+  });
+  if (ios) show(true);
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('[data-install-btn]')) return;
+    if (ask) { ask.prompt(); ask.userChoice.then(function () { ask = null; show(false); }); }
+    else if (ios) message('iPhone वर इन्स्टॉल करा', '1. Safari मध्ये Share बटण दाबा\n2. "Add to Home Screen" निवडा\n3. "Add" दाबा\nमग होम स्क्रीनवरील "KBP Exam" आयकॉन उघडा.');
+  });
+})();
