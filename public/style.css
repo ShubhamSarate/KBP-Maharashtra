@@ -490,6 +490,13 @@ pre.sample { background: #f5f6fb; border: 1px dashed #cdd0e3; padding: 10px 12px
 .msg-foot time { color: var(--muted); }
 .msg-foot a { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .msg-foot .ic { width: 16px; height: 16px; }
+.price-label { display: block; width: 100%; margin-bottom: 2px; color: #d7d6fb; font-size: .9rem; font-weight: 600; }
+.free-note { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 0; color: #fff; font-size: .96rem; text-align: left; }
+.free-note .ic { flex: none; width: 20px; height: 20px; color: #5fe39b; }
+.free-note b { color: #8ef0b5; }
+.free-box { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 18px; padding: 12px 14px; border: 1px solid #bfe6d0; border-radius: var(--radius-sm); background: var(--ok-soft); color: #0b6b3d; font-size: .95rem; }
+.free-box .ic { flex: none; margin-top: 3px; }
+.sticky-cta b.free { color: var(--ok); font-size: 1.1rem; }
 .paper-row { padding: 14px 0; border-top: 1px solid var(--line); }
 .paper-acts { margin-top: 10px; }
 .paper-up { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

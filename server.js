@@ -150,7 +150,7 @@ app.get('/', (req, res) => {
   const now = Date.now();
   const batch = currentBatch();
   const papers = batch ? q.all('SELECT * FROM papers WHERE batch_id = ? ORDER BY starts_at', batch.id) : [];
-  const board = batch ? batchLeaderboard(batch.id) : null;
+  const board = batch && req.user ? batchLeaderboard(batch.id) : null; // students' names only after login
   const nextPaper = q.get('SELECT * FROM papers WHERE starts_at > ? ORDER BY starts_at LIMIT 1', now);
   const winners = q.all('SELECT * FROM winners ORDER BY position, id DESC LIMIT 12');
   const stats = { students: q.get("SELECT COUNT(*) AS n FROM users WHERE role = 'student'").n };
@@ -253,7 +253,8 @@ app.post('/logout', (req, res) => {
   res.redirect(303, '/');
 });
 
-app.get('/leaderboard', (req, res) => {
+// Names and marks are shown only to people who are logged in.
+app.get('/leaderboard', requireUser, (req, res) => {
   finalizeExpired();
   const wanted = int(req.query.batch);
   // Only months that have results, plus the current batch. Empty batches are not listed.
@@ -264,7 +265,7 @@ app.get('/leaderboard', (req, res) => {
   res.page('लीडरबोर्ड', V.leaderboard({ batches, batch, board, user: req.user }), { active: 'board' });
 });
 
-app.get('/leaderboard/paper/:id', (req, res) => {
+app.get('/leaderboard/paper/:id', requireUser, (req, res) => {
   finalizeExpired();
   const paper = q.get('SELECT * FROM papers WHERE id = ?', int(req.params.id));
   if (!paper) return res.fail(404, 'पेपर सापडला नाही');

@@ -72,7 +72,7 @@ function layout({ title, user, body, flash, settings = {}, bare = false, active 
     <div class="hdr-right">
       ${user
         ? `<a class="bell hide-phone${active === 'inbox' ? ' on' : ''}" href="/inbox" title="संदेश" aria-label="संदेश">${icon('bell')}${dot}</a><form method="post" action="/logout" class="inline"><button class="btn btn-outline btn-sm">${icon('logout')}<span class="hide-xs">लॉगआउट</span></button></form>`
-        : `<a class="btn btn-outline btn-sm" href="/login">लॉगिन</a><a class="btn btn-gold btn-sm hide-xs" href="/register">नोंदणी करा</a>`}
+        : `<a class="btn btn-outline btn-sm" href="/login">लॉगिन</a><a class="btn btn-gold btn-sm hide-xs" href="/register">मोफत नोंदणी</a>`}
     </div>
   </div>
 </header>`;
@@ -134,7 +134,7 @@ function layout({ title, user, body, flash, settings = {}, bare = false, active 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=5">
+<link rel="stylesheet" href="/static/style.css?v=6">
 </head>
 <body class="${bare ? 'bare' : ''} ${user && !bare ? 'has-tabbar' : ''}">
 ${header}
@@ -177,6 +177,7 @@ function home({ batch, papers, board, user, settings: s, winners, nextPaper, sta
       <h1>${h(s.hero_title)}</h1>
       <p class="lead">${h(s.hero_text)}</p>
       <div class="price-card">
+        <span class="price-label">मासिक बॅच फी</span>
         <div><span class="amt">₹${h(fee)}</span><span class="per">/ संपूर्ण महिना</span></div>
         <ul>
           <li>${icon('check')} सलग 4 रविवार, 4 पेपर</li>
@@ -187,8 +188,9 @@ function home({ batch, papers, board, user, settings: s, winners, nextPaper, sta
       <div class="cta">
         ${user
           ? `<a class="btn btn-gold btn-lg" href="/dashboard">माझ्या परीक्षा ${icon('arrow')}</a>`
-          : `<a class="btn btn-gold btn-lg" href="/register">आत्ताच नोंदणी करा ${icon('arrow')}</a><a class="btn btn-glass btn-lg" href="/login">लॉगिन</a>`}
+          : `<a class="btn btn-gold btn-lg" href="/register">मोफत खाते तयार करा ${icon('arrow')}</a><a class="btn btn-glass btn-lg" href="/login">लॉगिन</a>`}
       </div>
+      ${user ? '' : `<p class="free-note">${icon('check')} <span>खाते आणि लॉगिन <b>मोफत</b>. ₹${h(fee)} फक्त बॅचमध्ये प्रवेश घेताना.</span></p>`}
       <div class="trust">
         <span>${icon('lock')} सुरक्षित UPI पेमेंट</span>
         <span>${icon('phone')} Android व iPhone</span>
@@ -232,8 +234,8 @@ ${nextPaper ? `
 <section class="sec">
   <div class="sec-head"><span class="kicker">प्रक्रिया</span><h2>ऑनलाइन परीक्षा कशी द्यायची?</h2></div>
   <ol class="steps4">
-    <li><span class="n">1</span><div><h3>नोंदणी करा</h3><p>तुमच्या ईमेल आयडीने खाते तयार करा.</p></div></li>
-    <li><span class="n">2</span><div><h3>₹${h(fee)} भरा</h3><p>UPI QR स्कॅन करून पेमेंट करा आणि UTR नंबर व स्क्रीनशॉट पाठवा.</p></div></li>
+    <li><span class="n">1</span><div><h3>मोफत नोंदणी करा</h3><p>तुमच्या ईमेल आयडीने खाते तयार करा. यासाठी पैसे लागत नाहीत.</p></div></li>
+    <li><span class="n">2</span><div><h3>बॅचमध्ये प्रवेश घ्या</h3><p>लॉगिन केल्यावर ₹${h(fee)} भरा: UPI QR स्कॅन करून पेमेंट करा आणि UTR नंबर व स्क्रीनशॉट पाठवा.</p></div></li>
     <li><span class="n">3</span><div><h3>रविवारी पेपर द्या</h3><p>ऑफलाइन परीक्षेच्या वेळीच, तुमच्या मोबाईलवरून.</p></div></li>
     <li><span class="n">4</span><div><h3>निकाल व रँक</h3><p>पेपर संपताच गुण, उत्तरतालिका आणि लीडरबोर्ड.</p></div></li>
   </ol>
@@ -297,7 +299,7 @@ ${(s.instagram_url || s.whatsapp_number || s.contact_email) ? `
   </div>
 </section>` : ''}
 
-${!user ? `<div class="sticky-cta"><div><b>₹${h(fee)}</b><span>संपूर्ण महिना · 4 पेपर</span></div><a class="btn btn-gold" href="/register">नोंदणी करा</a></div>` : ''}`;
+${!user ? `<div class="sticky-cta"><div><b class="free">खाते मोफत</b><span>फी फक्त बॅच प्रवेशासाठी</span></div><a class="btn btn-gold" href="/register">नोंदणी करा</a></div>` : ''}`;
 }
 
 function authForm({ mode, values = {}, error, next = '' }) {
@@ -308,8 +310,9 @@ function authForm({ mode, values = {}, error, next = '' }) {
 <section class="auth">
   <div class="auth-card card">
     <img src="/static/logo-192.png" alt="" class="auth-logo" width="88" height="88">
-    <h1>${reg ? 'नवीन नोंदणी' : 'लॉगिन करा'}</h1>
-    <p class="muted center">${reg ? 'KBP ऑनलाइन परीक्षेसाठी खाते तयार करा' : 'तुमच्या ईमेल आयडीने लॉगिन करा'}</p>
+    <h1>${reg ? 'मोफत खाते तयार करा' : 'लॉगिन करा'}</h1>
+    <p class="muted center">${reg ? 'KBP ऑनलाइन परीक्षा' : next.startsWith('/leaderboard') ? 'लीडरबोर्ड पाहण्यासाठी लॉगिन करा' : 'तुमच्या ईमेल आयडीने लॉगिन करा'}</p>
+    ${reg ? `<div class="free-box">${icon('check')}<span><b>नोंदणीसाठी पैसे लागत नाहीत.</b><br>आधी खाते तयार करा. नंतर बॅचमध्ये प्रवेश घ्यायचा असेल तेव्हाच फी भरा.</span></div>` : ''}
     ${error ? `<div class="flash err"><span>${h(error)}</span></div>` : ''}
     <form method="post" action="/${reg ? 'register' : 'login'}${qs}" class="form">
       ${reg ? `<label>पूर्ण नाव<input name="name" required maxlength="80" autocomplete="name" value="${h(values.name)}" placeholder="उदा. राहुल पाटील"></label>` : ''}
@@ -318,11 +321,11 @@ function authForm({ mode, values = {}, error, next = '' }) {
       <label>पासवर्ड
         <span class="pw"><input name="password" type="password" required minlength="${reg ? 6 : 1}" maxlength="100" autocomplete="${reg ? 'new-password' : 'current-password'}" placeholder="${reg ? 'किमान 6 अक्षरे' : ''}"><button type="button" class="pw-toggle" aria-label="पासवर्ड दाखवा">${icon('eye')}</button></span>
       </label>
-      <button class="btn btn-gold btn-block btn-lg">${reg ? 'खाते तयार करा' : 'लॉगिन'}</button>
+      <button class="btn btn-gold btn-block btn-lg">${reg ? 'मोफत खाते तयार करा' : 'लॉगिन'}</button>
     </form>
     <p class="muted center small">${reg
       ? `आधीच खाते आहे? <a href="/login${qs}">लॉगिन करा</a><br>नोंदणी करून तुम्ही <a href="/terms">अटी व शर्ती</a> आणि <a href="/privacy">गोपनीयता धोरण</a> मान्य करता.`
-      : `<a href="/forgot">पासवर्ड विसरलात?</a><br>नवीन विद्यार्थी? <a href="/register${qs}">नोंदणी करा</a>`}</p>
+      : `<a href="/forgot">पासवर्ड विसरलात?</a><br>नवीन विद्यार्थी? <a href="/register${qs}">मोफत नोंदणी करा</a><br>लॉगिनसाठी फी लागत नाही.`}</p>
   </div>
 </section>`;
 }
