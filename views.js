@@ -1112,17 +1112,17 @@ const EMAIL_KINDS = [
   ['Password reset', 'from the "पासवर्ड विसरलात?" link on the login page'],
 ];
 
-function adminEmails({ configured, from, siteUrl, previewDir, stats, recent, check, me }) {
+function adminEmails({ configured, via, from, siteUrl, previewDir, stats, recent, check, me }) {
   const statusChip = s => `<span class="chip ${s === 'sent' ? 'ok' : s === 'failed' ? 'bad' : s === 'pending' ? 'gold' : ''}">${s}</span>`;
   return `${adminNav('/admin/emails')}
 <h1 class="page-title">Emails</h1>
 <div class="card">
-  <div class="row-between"><h2>Sending status</h2>${configured ? '<span class="chip ok">SMTP connected in settings</span>' : '<span class="chip gold">Preview mode: not sending</span>'}</div>
+  <div class="row-between"><h2>Sending status</h2>${configured ? `<span class="chip ok">Sending through ${h(via)}</span>` : '<span class="chip gold">Preview mode: not sending</span>'}</div>
   ${configured
     ? `<p>Emails are sent from <b>${h(from)}</b>. Links in emails point to <b>${h(siteUrl)}</b>.</p>
-       <p><a class="btn btn-outline btn-sm" href="/admin/emails?check=1">Check SMTP connection</a></p>
+       <p><a class="btn btn-outline btn-sm" href="/admin/emails?check=1">Check connection</a></p>
        ${check ? `<div class="flash ${check.ok ? 'ok' : 'err'}"><span>${h(check.msg)}</span></div>` : ''}`
-    : `<div class="flash err"><span>No email is being sent yet. Emails are saved as files in <span class="mono">${h(previewDir)}</span> so you can open them and check how they look. To send for real, fill in the SMTP settings in <span class="mono">app/.env</span> (see <span class="mono">.env.example</span>) and restart the server.</span></div>`}
+    : `<div class="flash err"><span>No email is being sent yet. Emails are saved as files in <span class="mono">${h(previewDir)}</span> so you can open them and check how they look. To send for real, add the email settings and restart: in <span class="mono">app/.env</span> on your own computer, or under Environment on your hosting. See <span class="mono">.env.example</span> for the names.</span></div>`}
   <div class="stats mt">
     <div><b>${stats.sent || 0}</b><span>Sent</span></div>
     <div><b>${stats.pending || 0}</b><span>Waiting</span></div>

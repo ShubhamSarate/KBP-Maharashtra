@@ -67,8 +67,8 @@ The start command is `npm start`. Always serve the site over **HTTPS**. Back up 
 
 **Turning it on:** until SMTP is set up, the site runs in **preview mode**. Nothing is sent; each email is saved as a file in `data/mail-preview/`. To send for real:
 1. Create an account with an email service and verify the sender address or domain you will send from. Examples are Brevo, Amazon SES, Resend and Zoho. Gmail works only for small numbers, about 500 emails a day.
-2. Copy `.env.example` to `.env` and fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` and `SITE_URL`.
-3. Restart the server. On Admin → Emails, click **Check SMTP connection**, then **Send test email**.
+2. On a host that blocks email ports (such as Render's free plan), set `BREVO_API_KEY` and `MAIL_FROM` instead of the SMTP settings. Otherwise, copy `.env.example` to `.env` and fill in `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` and `SITE_URL`.
+3. Restart the server. On Admin → Emails, click **Check connection**, then **Send test email**.
 
 Plan for volume. Every Sunday each student gets a reminder and a result, so 500 students means about 1,000 emails that day. Free plans often have a daily limit. To keep emails out of spam, send from your own domain and set up its SPF/DKIM records as the email service explains.
 

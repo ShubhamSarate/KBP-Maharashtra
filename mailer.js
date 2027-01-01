@@ -9,16 +9,21 @@ const nodemailer = require('nodemailer');
 const { q, DATA_DIR, fmtIST, batchLeaderboard, paperLeaderboard, finalizeExpired } = require('./db');
 const { notify, texts } = require('./inbox');
 
-const SITE_URL = (process.env.SITE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, '');
+// Render tells the site its own public address, so links in emails work there without any setting.
+const SITE_URL = (process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, '');
 const FROM = process.env.MAIL_FROM || 'KBP Maharashtra <no-reply@example.com>';
 const REPLY_TO = process.env.MAIL_REPLY_TO || undefined;
-const CONFIGURED = !!process.env.SMTP_HOST;
+// Two ways to send: BREVO_API_KEY (over HTTPS; works on hosts that block email ports, such as Render's free plan) or SMTP.
+const BREVO_KEY = (process.env.BREVO_API_KEY || '').trim();
+const BREVO_URL = process.env.BREVO_API_URL || 'https://api.brevo.com/v3';
+const CONFIGURED = !!(BREVO_KEY || process.env.SMTP_HOST);
+const VIA = BREVO_KEY ? 'Brevo' : process.env.SMTP_HOST || '';
 const PREVIEW_DIR = path.join(DATA_DIR, 'mail-preview');
 const MAX_ATTEMPTS = 6;
 const PER_RUN = Number(process.env.MAIL_PER_MINUTE) || 60; // stay under provider rate limits
 
 let transport = null;
-if (CONFIGURED) {
+if (CONFIGURED && !BREVO_KEY) {
   const port = Number(process.env.SMTP_PORT) || 587;
   transport = nodemailer.createTransport({
     host: process.env.SMTP_HOST,
@@ -26,7 +31,7 @@ if (CONFIGURED) {
     secure: port === 465,
     auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
   });
-} else {
+} else if (!CONFIGURED) {
   fs.mkdirSync(PREVIEW_DIR, { recursive: true });
 }
 
@@ -44,6 +49,28 @@ function withLogo(html) {
 
 const h = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sc = n => (n == null ? '–' : Number.isInteger(n) ? String(n) : Number(n).toFixed(2));
+
+const address = s => { const m = String(s).match(/^\s*"?(.*?)"?\s*<([^>]+)>\s*$/); return m ? { name: m[1] || undefined, email: m[2].trim() } : { email: String(s).trim() }; };
+
+async function brevo(method, route, body) {
+  const r = await fetch(BREVO_URL + route, {
+    method, signal: AbortSignal.timeout(20_000),
+    headers: { 'api-key': BREVO_KEY, accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Brevo ${r.status}: ${j.message || j.code || 'request refused'}`);
+  return j;
+}
+
+function deliver(m) {
+  if (!BREVO_KEY) return transport.sendMail({ from: FROM, replyTo: REPLY_TO, to: m.to_email, subject: m.subject, text: m.text, ...withLogo(m.html) });
+  // The logo is loaded from the website here, because the site is online when this is used.
+  return brevo('POST', '/smtp/email', {
+    sender: address(FROM), to: [{ email: m.to_email }], ...(REPLY_TO ? { replyTo: address(REPLY_TO) } : {}),
+    subject: m.subject, htmlContent: m.html, textContent: m.text,
+  });
+}
 
 // ---------------------------------------------------------------- queue
 
@@ -69,7 +96,7 @@ async function sendPending() {
         continue;
       }
       try {
-        await transport.sendMail({ from: FROM, replyTo: REPLY_TO, to: m.to_email, subject: m.subject, text: m.text, ...withLogo(m.html) });
+        await deliver(m);
         q.run("UPDATE email_outbox SET status = 'sent', sent_at = ?, attempts = attempts + 1, last_error = NULL WHERE id = ?", Date.now(), m.id);
       } catch (e) {
         const attempts = m.attempts + 1;
@@ -85,7 +112,19 @@ async function sendPending() {
 }
 
 async function verifyConnection() {
-  if (!CONFIGURED) return { ok: false, msg: 'SMTP is not configured (preview mode).' };
+  if (!CONFIGURED) return { ok: false, msg: 'Email is not set up (preview mode).' };
+  if (BREVO_KEY) {
+    const from = address(FROM).email.toLowerCase();
+    try {
+      const { senders = [] } = await brevo('GET', '/senders');
+      const s = senders.find(x => String(x.email).toLowerCase() === from);
+      if (s?.active) return { ok: true, msg: `Connected to Brevo. ${from} is a verified sender.` };
+      return { ok: false, msg: `The Brevo key works, but ${from} is not a verified sender there. In Brevo, add it under Senders and click the link in the email they send. Also check MAIL_FROM.` };
+    } catch (e) {
+      const m = String(e.message || e);
+      return { ok: false, msg: /\b401\b/.test(m) ? `${m}. Check BREVO_API_KEY (it must be an API key, not an SMTP key), and check Security > Authorized IPs in Brevo.` : m };
+    }
+  }
   try { await transport.verify(); return { ok: true, msg: 'Connected to ' + process.env.SMTP_HOST }; }
   catch (e) { return { ok: false, msg: String(e.message || e) }; }
 }
@@ -286,10 +325,10 @@ function start() {
   const tick = () => { try { runJobs(); } catch (e) { console.error('[mail] jobs', e); } sendPending().catch(e => console.error('[mail]', e)); };
   setTimeout(tick, 3000);
   setInterval(tick, 30_000).unref();
-  console.log(CONFIGURED ? `[mail] sending via ${process.env.SMTP_HOST} as ${FROM}` : `[mail] SMTP not configured: emails are saved to ${PREVIEW_DIR}`);
+  console.log(CONFIGURED ? `[mail] sending via ${VIA} as ${FROM}` : `[mail] email not set up: emails are saved to ${PREVIEW_DIR}`);
 }
 
 module.exports = {
-  CONFIGURED, FROM, SITE_URL, PREVIEW_DIR, start, sendPending, verifyConnection,
+  CONFIGURED, VIA, FROM, SITE_URL, PREVIEW_DIR, start, sendPending, verifyConnection,
   welcome, paymentReceived, paymentApproved, paymentRejected, passwordReset, adminNewPayment, testEmail,
 };

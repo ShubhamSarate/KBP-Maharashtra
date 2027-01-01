@@ -848,7 +848,7 @@ admin.get('/emails', async (req, res) => {
   const stats = Object.fromEntries(q.all('SELECT status, COUNT(*) AS n FROM email_outbox GROUP BY status').map(r => [r.status, r.n]));
   const recent = q.all('SELECT id, to_email, subject, status, attempts, last_error, created_at, sent_at FROM email_outbox ORDER BY id DESC LIMIT 100');
   const check = req.query.check ? await mail.verifyConnection() : null;
-  adminPage(res, 'Emails', V.adminEmails({ configured: mail.CONFIGURED, from: mail.FROM, siteUrl: mail.SITE_URL, previewDir: mail.PREVIEW_DIR, stats, recent, check, me: req.user.email }));
+  adminPage(res, 'Emails', V.adminEmails({ configured: mail.CONFIGURED, via: mail.VIA, from: mail.FROM, siteUrl: mail.SITE_URL, previewDir: mail.PREVIEW_DIR, stats, recent, check, me: req.user.email }));
 });
 admin.post('/emails/test', (req, res) => {
   const to = String(req.body.to || '').trim().toLowerCase();
