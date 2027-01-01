@@ -582,7 +582,10 @@ details.mt > summary { display: inline-flex; }
 
   /* exam */
   .jump { display: inline-flex; }
+  .subnav { margin: 0 -14px 10px; padding: 0 14px 6px; }
   .save-state { display: none; }
+  .save-state.bad { display: block; position: fixed; left: 0; right: 0; top: 62px; z-index: 40; padding: 8px 14px; background: #b3261e; color: #fff; text-align: center; font-size: .9rem; font-weight: 600; }
+  .save-state.bad a { color: #fff; text-decoration: underline; }
   .exam-title { font-size: .95rem; }
   .exam-body { grid-template-columns: 1fr; padding: 10px 10px calc(92px + env(safe-area-inset-bottom)); gap: 12px; }
   .qpane, .palette { padding: 16px 14px; }

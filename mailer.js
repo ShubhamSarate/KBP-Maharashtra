@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const nodemailer = require('nodemailer');
-const { q, DATA_DIR, fmtIST, batchLeaderboard, paperLeaderboard } = require('./db');
+const { q, DATA_DIR, fmtIST, batchLeaderboard, paperLeaderboard, finalizeExpired } = require('./db');
 const { notify, texts } = require('./inbox');
 
 const SITE_URL = (process.env.SITE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, '');
@@ -265,8 +265,9 @@ function runJobs(now = Date.now()) {
       WHERE e.batch_id = ? AND e.status = 'approved'`, paper.batch_id);
     for (const u of users) paperReminder(u, paper);
   }
-  // Results: papers that ended in the last 24 hours.
-  for (const paper of q.all('SELECT * FROM papers WHERE ends_at <= ? AND ends_at > ?', now, now - 864e5)) {
+  // Results: papers that ended in the last 24 hours. Wait a minute first, so late auto-submits are in and ranks are final.
+  finalizeExpired(now);
+  for (const paper of q.all('SELECT * FROM papers WHERE ends_at <= ? AND ends_at > ?', now - 60e3, now - 864e5)) {
     const attempts = q.all(`SELECT a.*, u.name, u.email FROM attempts a JOIN users u ON u.id = a.user_id
       WHERE a.paper_id = ? AND a.submitted_at IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM email_outbox o WHERE o.dedupe_key = 'result:' || a.paper_id || ':' || a.user_id)`, paper.id);

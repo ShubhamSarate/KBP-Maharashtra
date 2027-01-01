@@ -5,7 +5,7 @@ const fs = require('fs');
 const multer = require('multer');
 const QRCode = require('qrcode');
 const {
-  q, tx, UPLOAD_DIR, PRIVATE_DIR, hashPassword, verifyPassword, getSettings, setSetting, parseIST, parseAnswers,
+  q, tx, UPLOAD_DIR, PRIVATE_DIR, hashPassword, hashPasswordAsync, verifyPasswordAsync, getSettings, setSetting, parseIST, parseAnswers,
   finalizeAttempt, finalizeExpired, rescorePaper, batchLeaderboard, paperLeaderboard,
 } = require('./db');
 const V = require('./views');
@@ -47,13 +47,21 @@ const withUpload = (mw, field, back) => (req, res, next) => mw.single(field)(req
   if (err) return go(res, typeof back === 'function' ? back(req) : back, err.code === 'LIMIT_FILE_SIZE' ? 'फाइल 5 MB पेक्षा मोठी आहे / File is larger than 5 MB' : 'Upload failed', 'err');
   next();
 });
+// The browser only claims a file is a picture; check its first bytes.
+function isRealImage(file) {
+  const b = Buffer.alloc(12), fd = fs.openSync(file, 'r');
+  try { fs.readSync(fd, b, 0, 12, 0); } finally { fs.closeSync(fd); }
+  return b.readUInt32BE(0) === 0x89504e47 || (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) || (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP');
+}
 // Word question papers are read in memory and never stored.
 const wordUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 1 } });
 const removeFile = (dir, name) => { if (name && /^[a-f0-9]{24}\.(jpg|png|webp)$/.test(name)) fs.rm(path.join(dir, name), { force: true }, () => {}); };
 
 // ---------- security headers + same-origin check on every POST ----------
 app.use((req, res, next) => {
-  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
+    'Content-Security-Policy': "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" });
+  if (req.secure) res.set('Strict-Transport-Security', 'max-age=15552000');
   if (req.method === 'POST') {
     const origin = req.get('origin');
     if (origin) {
@@ -70,7 +78,7 @@ function cookies(req) {
   const out = {};
   for (const part of (req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) { const v = part.slice(i + 1).trim(); try { out[part.slice(0, i).trim()] = decodeURIComponent(v); } catch { /* someone else's odd cookie */ } }
   }
   return out;
 }
@@ -98,9 +106,10 @@ app.use((req, res, next) => {
   next();
 });
 const go = (res, url, msg, kind = 'ok') => res.redirect(303, msg ? `${url}${url.includes('?') ? '&' : '?'}${kind}=${encodeURIComponent(msg)}` : url);
-const safeNext = n => (String(n || '').startsWith('/') && !String(n).startsWith('//') ? String(n) : '');
+const safeNext = n => (/^\/(?![/\\])[^\\\x00-\x1f]*$/.test(String(n || '')) ? String(n) : ''); // only pages of this site
 
 function requireUser(req, res, next) {
+  if (!req.user && req.path.startsWith('/api/')) return res.status(401).json({ error: 'login' });
   if (!req.user) return res.redirect(303, '/login?next=' + encodeURIComponent(req.originalUrl));
   next();
 }
@@ -156,7 +165,8 @@ app.get('/register', (req, res) => {
   if (req.user) return res.redirect(303, '/dashboard');
   res.page('नोंदणी', V.authForm({ mode: 'register', next: String(req.query.next || '') }));
 });
-app.post('/register', (req, res) => {
+const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
+app.post('/register', wrap(async (req, res) => {
   const name = String(req.body.name || '').trim().slice(0, 80);
   const email = String(req.body.email || '').trim().toLowerCase().slice(0, 120);
   const mobile = String(req.body.mobile || '').trim();
@@ -170,26 +180,28 @@ app.post('/register', (req, res) => {
     : q.get('SELECT 1 FROM users WHERE email = ?', email) ? 'हा ईमेल आधीच नोंदणीकृत आहे. कृपया लॉगिन करा.'
     : null;
   if (err) return res.status(400).page('नोंदणी', V.authForm({ mode: 'register', values, error: err, next }));
-  const r = q.run('INSERT INTO users(name, email, mobile, pass_hash, created_at) VALUES(?, ?, ?, ?, ?)', name, email, mobile, hashPassword(password), Date.now());
+  const hash = await hashPasswordAsync(password);
+  const r = q.run('INSERT OR IGNORE INTO users(name, email, mobile, pass_hash, created_at) VALUES(?, ?, ?, ?, ?)', name, email, mobile, hash, Date.now());
+  if (!r.changes) return res.status(400).page('नोंदणी', V.authForm({ mode: 'register', values, next, error: 'हा ईमेल आधीच नोंदणीकृत आहे. कृपया लॉगिन करा.' })); // tapped twice
   setSession(req, res, Number(r.lastInsertRowid));
   mail.welcome({ id: Number(r.lastInsertRowid), name, email });
   go(res, safeNext(next) || '/dashboard', 'स्वागत आहे! तुमचे खाते तयार झाले.');
-});
+}));
 
 app.get('/login', (req, res) => {
   if (req.user) return res.redirect(303, '/dashboard');
   res.page('लॉगिन', V.authForm({ mode: 'login', next: String(req.query.next || '') }));
 });
-app.post('/login', (req, res) => {
+app.post('/login', wrap(async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
   const password = String(req.body.password || '');
   const next = String(req.query.next || '');
   if (tooManyLogins(req.ip + '|' + email)) return res.status(429).page('लॉगिन', V.authForm({ mode: 'login', values: { email }, next, error: 'खूप प्रयत्न झाले. 15 मिनिटांनी पुन्हा प्रयत्न करा.' }));
   const u = q.get('SELECT * FROM users WHERE email = ?', email);
-  if (!u || !verifyPassword(password, u.pass_hash)) return res.status(401).page('लॉगिन', V.authForm({ mode: 'login', values: { email }, next, error: 'ईमेल किंवा पासवर्ड चुकीचा आहे' }));
+  if (!u || !(await verifyPasswordAsync(password, u.pass_hash))) return res.status(401).page('लॉगिन', V.authForm({ mode: 'login', values: { email }, next, error: 'ईमेल किंवा पासवर्ड चुकीचा आहे' }));
   setSession(req, res, u.id);
   res.redirect(303, safeNext(next) || (u.role === 'admin' ? '/admin' : '/dashboard'));
-});
+}));
 
 // ---------- forgot password (email link, valid 1 hour, single use) ----------
 const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -317,10 +329,11 @@ app.post('/enroll', requireUser, withUpload(privateUpload, 'screenshot', '/pay')
   if (!batch) return fail('ही बॅच सध्या सुरू नाही');
   const utr = String(req.body.utr || '').trim().replace(/\s+/g, '').toUpperCase();
   if (!/^[A-Z0-9\-]{6,40}$/.test(utr)) return fail('कृपया योग्य UTR / Transaction ID लिहा');
+  if (shot && !isRealImage(path.join(PRIVATE_DIR, shot))) return fail('ही फाइल फोटो नाही. कृपया स्क्रीनशॉट (JPG/PNG) जोडा');
   if (!shot) return fail('कृपया पेमेंटचा स्क्रीनशॉट (JPG/PNG) जोडा');
   const existing = q.get('SELECT * FROM enrollments WHERE user_id = ? AND batch_id = ?', req.user.id, batch.id);
   if (existing && existing.status !== 'rejected') { removeFile(PRIVATE_DIR, shot); return go(res, '/dashboard'); }
-  if (q.get('SELECT 1 FROM enrollments WHERE utr = ? AND user_id != ?', utr, req.user.id)) return fail('हा UTR आधीच दुसऱ्या खात्याने वापरला आहे. चूक असल्यास KBP शी संपर्क करा.');
+  if (q.get('SELECT 1 FROM enrollments WHERE utr = ? AND id != ?', utr, existing?.id ?? 0)) return fail('हा UTR आधीच वापरला आहे. या पेमेंटचा नवीन UTR लिहा. चूक असल्यास KBP शी संपर्क करा.');
   if (existing) {
     removeFile(PRIVATE_DIR, existing.screenshot);
     q.run("UPDATE enrollments SET status = 'pending', utr = ?, screenshot = ?, admin_note = NULL, created_at = ?, reviewed_at = NULL WHERE id = ?", utr, shot, Date.now(), existing.id);

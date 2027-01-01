@@ -134,7 +134,7 @@ function layout({ title, user, body, flash, settings = {}, bare = false, active 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=4">
+<link rel="stylesheet" href="/static/style.css?v=5">
 </head>
 <body class="${bare ? 'bare' : ''} ${user && !bare ? 'has-tabbar' : ''}">
 ${header}
@@ -514,7 +514,7 @@ function examRoom({ paper, attempt, questions, answers, now }) {
   </div>
 </div>
 <script type="application/json" id="exam-data">${safeJson(data)}</script>
-<script src="/static/exam.js?v=2" defer></script>`;
+<script src="/static/exam.js?v=3" defer></script>`;
 }
 
 function resultPending({ paper }) {

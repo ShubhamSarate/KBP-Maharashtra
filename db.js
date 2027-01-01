@@ -180,6 +180,19 @@ function verifyPassword(pw, stored) {
   return expected.length === hash.length && crypto.timingSafeEqual(hash, expected);
 }
 
+// Same checks on a background thread, so hundreds of students logging in together do not block the site.
+const scrypt = (pw, salt, n) => new Promise((ok, fail) => crypto.scrypt(pw, salt, n, (e, k) => (e ? fail(e) : ok(k))));
+async function hashPasswordAsync(pw) {
+  const salt = crypto.randomBytes(16);
+  return `scrypt$${salt.toString('hex')}$${(await scrypt(pw, salt, 64)).toString('hex')}`;
+}
+async function verifyPasswordAsync(pw, stored) {
+  const [alg, saltHex, hashHex] = String(stored).split('$');
+  if (alg !== 'scrypt') return false;
+  const expected = Buffer.from(hashHex, 'hex'), hash = await scrypt(pw, Buffer.from(saltHex, 'hex'), 64);
+  return expected.length === hash.length && crypto.timingSafeEqual(hash, expected);
+}
+
 // ---------- settings ----------
 // Everything the admin can edit on the public pages. Keys are listed in ADMIN_CONTENT_FIELDS (views.js).
 const DEFAULT_SETTINGS = {
@@ -296,7 +309,7 @@ function batchLeaderboard(batchId, now = Date.now()) {
   const attempts = q.all(`
     SELECT a.user_id, a.paper_id, a.score, a.submitted_at - a.started_at AS taken, u.name
     FROM attempts a JOIN papers p ON p.id = a.paper_id JOIN users u ON u.id = a.user_id
-    WHERE p.batch_id = ? AND a.submitted_at IS NOT NULL`, batchId);
+    WHERE p.batch_id = ? AND a.submitted_at IS NOT NULL AND u.role != 'admin'`, batchId); // an admin trying a paper is not ranked
   const byUser = new Map();
   for (const a of attempts) {
     if (!endedIds.has(a.paper_id)) continue;
@@ -316,7 +329,7 @@ function paperLeaderboard(paperId) {
   const rows = q.all(`
     SELECT a.user_id, a.score, a.correct, a.wrong, a.submitted_at - a.started_at AS time, u.name
     FROM attempts a JOIN users u ON u.id = a.user_id
-    WHERE a.paper_id = ? AND a.submitted_at IS NOT NULL
+    WHERE a.paper_id = ? AND a.submitted_at IS NOT NULL AND u.role != 'admin'
     ORDER BY a.score DESC, time ASC`, paperId);
   rankRows(rows, r => [r.score, r.time]);
   return rows;
@@ -333,7 +346,7 @@ function rankRows(rows, key) {
 }
 
 module.exports = {
-  db, q, tx, DATA_DIR, UPLOAD_DIR, PRIVATE_DIR, DEFAULT_SETTINGS, hashPassword, verifyPassword, getSettings, setSetting,
+  db, q, tx, DATA_DIR, UPLOAD_DIR, PRIVATE_DIR, DEFAULT_SETTINGS, hashPassword, verifyPassword, hashPasswordAsync, verifyPasswordAsync, getSettings, setSetting,
   parseIST, toISTInput, fmtIST, parseAnswers, finalizeAttempt, finalizeExpired,
   rescorePaper, batchLeaderboard, paperLeaderboard,
 };

@@ -7,19 +7,19 @@
   var answers = {}, marked = {}, cur = 0, tabSwitches = D.tabSwitches || 0;
   var dirty = false, saving = false, submitted = false, saveTimer = null;
 
-  // Restore: server answers win; local backup fills anything the server missed (e.g. offline).
+  // Restore: server answers, unless this phone has changes the server never received (e.g. no internet).
   try {
     var local = JSON.parse(localStorage.getItem(lsKey) || '{}');
-    answers = Object.assign({}, local.answers || {}, D.answers || {});
+    answers = local.unsaved && local.answers ? local.answers : Object.assign({}, D.answers || {});
     marked = local.marked || {};
     if (typeof local.cur === 'number' && local.cur < D.questions.length) cur = local.cur;
-    if (Object.keys(local.answers || {}).length > Object.keys(D.answers || {}).length) dirty = true;
+    if (local.unsaved) dirty = true;
   } catch (e) { answers = Object.assign({}, D.answers || {}); }
 
   var $ = function (id) { return document.getElementById(id); };
   var qnum = $('qnum'), qtext = $('qtext'), opts = $('opts'), pgrid = $('pgrid'), counts = $('counts'), saveState = $('saveState'), timer = $('timer');
 
-  function backup() { try { localStorage.setItem(lsKey, JSON.stringify({ answers: answers, marked: marked, cur: cur })); } catch (e) {} }
+  function backup() { try { localStorage.setItem(lsKey, JSON.stringify({ answers: answers, marked: marked, cur: cur, unsaved: dirty || saving })); } catch (e) {} }
 
   function renderQuestion() {
     var q = D.questions[cur];
@@ -79,11 +79,13 @@
       .then(function (r) {
         saving = false;
         if (r.status === 409) { finish(); return; }
+        if (r.status === 401) { dirty = true; backup(); needLogin(); return; }
         if (r.status !== 200) throw new Error('save failed');
+        backup();
         saveState.textContent = 'सेव्ह ✓'; saveState.className = 'save-state ok';
       })
       .catch(function () {
-        saving = false; dirty = true;
+        saving = false; dirty = true; backup();
         saveState.textContent = 'इंटरनेट नाही – पुन्हा प्रयत्न'; saveState.className = 'save-state bad';
         scheduleSave(4000);
       });
@@ -97,7 +99,7 @@
     var tries = 0;
     (function attempt() {
       post('/api/attempts/' + D.attemptId + '/submit', { answers: answers, tabSwitches: tabSwitches })
-        .then(function (r) { if (r.status !== 200) throw new Error(); finish(r.body.next); })
+        .then(function (r) { if (r.status === 401) { submitted = false; dirty = true; backup(); needLogin(); return; } if (r.status !== 200) throw new Error(); finish(r.body.next); })
         .catch(function () {
           tries++;
           saveState.textContent = 'इंटरनेट नाही – पुन्हा सबमिट (' + tries + ')';
@@ -105,6 +107,13 @@
           setTimeout(attempt, 3000);
         });
     })();
+  }
+
+  // Logged out in the middle of the paper (password changed, or logged out in another tab).
+  function needLogin() {
+    saveState.innerHTML = '<a href="/login?next=' + encodeURIComponent('/exam/' + D.paperId) + '">पुन्हा लॉगिन करा</a>';
+    saveState.className = 'save-state bad';
+    window.removeEventListener('beforeunload', warn);
   }
 
   function finish(next) {
